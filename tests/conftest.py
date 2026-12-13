@@ -7,6 +7,13 @@ import io
 import pytest
 
 
+def pytest_configure(config):
+    """Create workspace-local temporary storage on a fresh checkout."""
+    from pathlib import Path
+    if config.option.basetemp:
+        Path(config.option.basetemp).resolve().parent.mkdir(parents=True, exist_ok=True)
+
+
 @pytest.fixture
 def simple_numeric_csv():
     """Returns fresh StringIO with 3x3 numeric data for fast unit tests"""
@@ -123,3 +130,24 @@ def iris_config():
         'datatype': '["numeric","numeric","numeric","numeric","categorical"]',
         'distinct': '{"4": 3}'
     }
+
+
+@pytest.fixture
+def app_storage(tmp_path, monkeypatch):
+    """Isolate route tests from all persisted runtime storage."""
+    from pathlib import Path
+    import main
+
+    for name in ('iris.data', 'forestfires.csv'):
+        (tmp_path / name).write_bytes((Path('uploads') / name).read_bytes())
+    monkeypatch.setitem(main.app.config, 'UPLOAD_FOLDER', str(tmp_path))
+    monkeypatch.setitem(main.app.config, 'META', 'catalog.sqlite')
+    monkeypatch.setitem(main.app.config, 'TESTING', True)
+    monkeypatch.setitem(main.app.config, 'AUTH', 'none')
+    monkeypatch.setitem(main.app.config, 'SESSION_COOKIE_SECURE', False)
+    con = main.create_database()
+    for email in ('owner@example.test', 'other@example.test'):
+        con.execute('insert into users values (?)', (email,))
+    con.commit()
+    con.close()
+    return tmp_path

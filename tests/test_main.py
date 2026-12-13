@@ -7,6 +7,9 @@ import flask_login
 from unittest import mock
 
 import main
+import pytest
+
+pytestmark = pytest.mark.usefixtures("app_storage")
 
 
 def render_template_as_user(template_name, **context):
@@ -101,4 +104,12 @@ def test_load_app_config_ignores_missing_local_override(tmp_path):
 
     assert app.config['DEBUG'] is False
     assert app.config['UPLOAD_FOLDER'] == './uploads'
-    assert 'AUTH' not in app.config
+    assert app.config['AUTH'] == 'none'
+    assert len(app.config['SECRET_KEY']) >= 32
+
+
+def test_signed_out_home_links_to_public_samples():
+    client = main.app.test_client()
+    html = client.get('/').get_data(as_text=True)
+    assert '/explore/iris.data' in html
+    assert '/explore/forestfires.csv' in html

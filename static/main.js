@@ -3,7 +3,7 @@ var
 
   set_update = function(msg) {
     $('#summary').attr('class', 'alert alert-info');
-    $('#summary').html(msg);
+    $('#summary').text(msg);
   },
 
   set_url = function(url) {
@@ -98,7 +98,7 @@ var
   },
 
   show_overview = function() {
-    set_update('Loaded <strong>' + g['data']['data'].length + '</strong> rows with <strong>' + g['data']['meta']['header'].length + '</strong> columns.');
+    set_update('Loaded ' + g['data']['data'].length + ' rows with ' + g['data']['meta']['header'].length + ' columns.');
   },
 
   show_columns = function() {
@@ -314,7 +314,7 @@ var
     } ];
 
     Plotly.purge(document.getElementById("missing_by_column"));
-    Plotly.plot("missing_by_column", converted, layout, {displayModeBar: g['displayModeBar']});
+    plot_text("missing_by_column", converted, layout, {displayModeBar: g['displayModeBar']});
 
     // rows with missing data
     layout = {
@@ -326,7 +326,7 @@ var
     converted = [ { x: g['summary']['missing_row'], type: 'histogram' } ];
 
     Plotly.purge(document.getElementById("missing_by_row"));
-    Plotly.plot("missing_by_row", converted, layout, {displayModeBar: g['displayModeBar']});
+    plot_text("missing_by_row", converted, layout, {displayModeBar: g['displayModeBar']});
   },
 
   graph_axis = function(tab, col, axis) {
@@ -425,7 +425,7 @@ var
       log_axes_list += graph_dropdown('dist', col, 'y'); 
       target = $('#distributions').append('<div class="col-md-' + COLS_PER_GRAPH + '"><div id="dist_' + col + '" style="width: ' + width + 'px"></div></div>');
       Plotly.purge(document.getElementById("dist_" + col));
-      Plotly.plot("dist_" + col, converted, layout, {displayModeBar: g['displayModeBar']});
+      plot_text("dist_" + col, converted, layout, {displayModeBar: g['displayModeBar']});
     }
     $('#distribution_log_ul').html(log_axes_list);
   },
@@ -662,9 +662,9 @@ var
       }
       $('#relationships').append('<div class="col-md-' + COLS_PER_GRAPH + '"><div id="corr_' + col + '" style="width: ' + width + 'px"></div></div>');
       try {
-        Plotly.plot("corr_" + col, converted, layout, {displayModeBar: g['displayModeBar']});
+        plot_text("corr_" + col, converted, layout, {displayModeBar: g['displayModeBar']});
       } catch (error) {
-        $('#corr_' + col).html('Error: ' + error);
+        $('#corr_' + col).text('Error: ' + error);
       }
     }
     $('#relationships_log_ul').html(log_axes_list);
@@ -702,7 +702,7 @@ var
       $('#prediction_config').html('<div class="alert alert-info">All inputs will be included in the analysis.</div>');
     }
     else {
-      $('#prediction_config').html('<div class="alert alert-info"><strong>Excluded inputs:</strong> ' + excluded_list.join(', ') + '</div>');
+      $('#prediction_config').html('<div class="alert alert-info"><strong>Excluded inputs:</strong> ' + excluded_list.map(escape_html).join(', ') + '</div>');
     }
     calculate_summary();
     g['missing_ok'] = false;
@@ -790,7 +790,7 @@ var
        type: 'bar'
       } ];
 
-      Plotly.plot(target, data, layout, {displayModeBar: g['displayModeBar']});
+      plot_text(target, data, layout, {displayModeBar: g['displayModeBar']});
 
   }
 
@@ -802,14 +802,14 @@ var
     Plotly.purge(document.getElementById('confusion'));
     Plotly.purge(document.getElementById('feature_importance'));
     if ('error' in result) { // problem
-      $('#prediction_result').html('<div class="alert alert-danger alert-dismissable">Error: ' + result['error'] + '</div>');
+      $('#prediction_result').html('<div class="alert alert-danger alert-dismissable">Error: ' + escape_html(result['error']) + '</div>');
       return;
     }
 
     if ('notes' in result && result['notes'].length > 0) {
       notes = '<ul>';
       for (item in result['notes']) {
-        notes += '<li>' + result['notes'][item] + '</li>';
+        notes += '<li>' + escape_html(result['notes'][item]) + '</li>';
       }
       notes += '</ul>';
     }
@@ -819,7 +819,7 @@ var
         '<strong>Training samples: </strong>' + result['predictions'].length + '<br/>' +
         '<strong>Training accuracy: </strong>' + ((result['training_score'] * 100).toFixed(1)) + '%<br/>' +
         '<strong>Cross validation accuracy: </strong>' + ((result['cross_validation_score'] * 100).toFixed(1)) + '%<br/>' +
-        '<br/>Predictions have been added to the dataset as <strong>' + prediction_name + '</strong>' + notes + '</div>');
+        '<br/>Predictions have been added to the dataset as <strong>' + escape_html(prediction_name) + '</strong>' + notes + '</div>');
       // confusion matrix
       if ('confusion' in result) {
         // normalize
@@ -857,7 +857,7 @@ var
             layout.annotations.push(annotation);
           }
         }
-        Plotly.plot("confusion", data, layout, {displayModeBar: g['displayModeBar']});
+        plot_text("confusion", data, layout, {displayModeBar: g['displayModeBar']});
       }
       else {
         // $('#confusion').html('Confusion matrix is not available');
@@ -867,7 +867,7 @@ var
       $('#prediction_result').html(
         '<div class="alert alert-info alert-dismissable"><strong>Training R<sup>2</sup>: </strong>' + (result['training_score'].toFixed(2)) + '<br/>' +
         '<strong>Cross validation R<sup>2</sup>: </strong>' + (result['cross_validation_score'].toFixed(2)) +
-        '<br/>Predictions have been added to the dataset as <strong>' + prediction_name + '</strong>' + notes + '</div>');
+        '<br/>Predictions have been added to the dataset as <strong>' + escape_html(prediction_name) + '</strong>' + notes + '</div>');
     }
 
     if ('features' in result) {
@@ -951,7 +951,7 @@ var
        type: 'bar'
       } ];
 
-      Plotly.plot(target, converted, layout, {displayModeBar: g['displayModeBar']});
+      plot_text(target, converted, layout, {displayModeBar: g['displayModeBar']});
   },
 
   reduction_result_callback = function(result) {
@@ -968,7 +968,7 @@ var
         highlight_value;
 
     if ('error' in result) {
-      $('#reduction_result').html('<div class="alert alert-danger alert-dismissable">An error occurred: ' + result['error'] + '</div>')
+      $('#reduction_result').html('<div class="alert alert-danger alert-dismissable">An error occurred: ' + escape_html(result['error']) + '</div>')
       return;
     }
     Plotly.purge(document.getElementById('reduction'));
@@ -1010,7 +1010,7 @@ var
       converted.push(traces[trace]);
     }
     layout = { title: 'Projection', hovermode: 'closest', width: width, height: width * 2/3 };
-    Plotly.plot("reduction", converted, layout);
+    plot_text("reduction", converted, layout);
     if ('features' in result) {
       projection_feature(result['features'], "projection_features", 1 );
       projection_feature(result['features_2'], "projection_features_2", 2 );
@@ -1018,7 +1018,7 @@ var
     if ('notes' in result && result['notes'].length > 0) {
       notes = '<ul>';
       for (item in result['notes']) {
-        notes += '<li>' + result['notes'][item] + '</li>';
+        notes += '<li>' + escape_html(result['notes'][item]) + '</li>';
       }
       notes += '</ul>';
     }
@@ -1053,7 +1053,7 @@ var
       var tableHeaders = '';
       $.each(g['data']['meta']['header'], function(i, val) {
         //TODO if (!g['excluded_cols'].has(parseInt(i))) { // only count if not excluded
-          tableHeaders += "<th>" + val + "</th>";
+          tableHeaders += "<th>" + escape_html(val) + "</th>";
         //}
       });
 
@@ -1065,7 +1065,8 @@ var
         "order": [[ 0, "asc" ]],
         "bInfo" : false,
         "pageLength": 50,
-        "data": converted
+        "data": converted,
+        "columnDefs": [{ targets: "_all", render: display_text }]
       });
       g['data_ok'] = true;
     }
@@ -1098,13 +1099,14 @@ var
       "pageLength": 50,
       "data": result["result"],
       "columnDefs": [
-        { "targets": 0, "render": function ( data, type, full, meta ) { if (data.startsWith('_dx')) { return data.slice(4) } else { return data } } }, // field 1
-        { "targets": 1, "render": function ( data, type, full, meta ) { if (data.startsWith('_dx')) { return data.slice(4) } else { return data } } }, // field 2
+        { "targets": 0, "render": function ( data, type, full, meta ) { if (data.startsWith('_dx')) { return display_text(data.slice(4), type) } else { return display_text(data, type) } } }, // field 1
+        { "targets": 1, "render": function ( data, type, full, meta ) { if (data.startsWith('_dx')) { return display_text(data.slice(4), type) } else { return display_text(data, type) } } }, // field 2
         { "targets": 2, "render": function ( data, type, full, meta ) { return data.toPrecision(3); } }, // p-value
         { "targets": 4, "render": function ( data, type, full, meta ) { if (data == '-') { return data } else { return data.toPrecision(3); } } }, // mean 1
         { "targets": 5, "render": function ( data, type, full, meta ) { if (data == '-') { return data } else { return data.toPrecision(3); } } }, // mean 2
         { "targets": 6, "render": function ( data, type, full, meta ) { if (data == '-') { return data } else { return data.toPrecision(3); } } }, // stdev 1
-        { "targets": 7, "render": function ( data, type, full, meta ) { if (data == '-') { return data } else { return data.toPrecision(3); } } } // stdev 2
+        { "targets": 7, "render": function ( data, type, full, meta ) { if (data == '-') { return data } else { return data.toPrecision(3); } } }, // stdev 2
+        { targets: 8, render: display_text }
       ]
     });
 
@@ -1127,7 +1129,7 @@ var
             xref: 'x1', yref: 'y1',
             x: result['xs'][x], 
             y: result['xs'][y],
-            text: Math.round(result['zs'][x][y] * 100) / 100 + '<br><sup>n=' + result['cs'][x][y] + "</sup>",
+            text: Math.round(result['zs'][x][y] * 100) / 100 + ' (n=' + result['cs'][x][y] + ')',
             font: { family: 'Arial', size: 12, color: 'rgb(50, 171, 96)' },
             showarrow: false,
             font: { color: 'white' }
@@ -1146,7 +1148,7 @@ var
         height: 130 + g['data']['meta']['header'].length * 44,
         annotations: annotations
       };
-      Plotly.newPlot('correlation', data, layout);
+      plot_text('correlation', data, layout);
 
       // now generate table
       $("#table_correlation").empty();
@@ -1160,10 +1162,25 @@ var
         "data": table_data,
         "columnDefs": [
           { "targets": 3, "render": function ( data, type, full, meta ) { return data.toPrecision(6); } }, 
-          { "targets": 4, "render": function(data, type, full, meta) { if (data == 'Chi-square' || data == 'ANOVA') { return "<a href='#' data-toggle='tooltip' title='" + full[5] + "'>" + data + "</a> <a onclick='show_correlation_subgroup(\"" + full[0] + "\", \"" + full[1] + "\")'>details...</a>"; } else { return data } } }
+          { targets: [0, 1], render: display_text },
+          { targets: 4, render: function(data, type) {
+            if (type === 'display' && (data === 'Chi-square' || data === 'ANOVA')) {
+              return '<span class="correlation-test"></span> <a href="#" class="correlation-details">details...</a>';
+            }
+            return display_text(data, type);
+          } }
         ]
       });
  
+      var table = $('#table_correlation').DataTable();
+      $('#table_correlation').off('click.dovex', '.correlation-details')
+        .on('click.dovex', '.correlation-details', function(event) {
+          event.preventDefault();
+          var row = table.row($(this).closest('tr')).data();
+          show_correlation_subgroup(row[0], row[1]);
+        });
+      table.on('draw', function() { correlation_tooltips(table); });
+      correlation_tooltips(table);
       g['correlation_ok'] = true;
   },
 
@@ -1312,3 +1329,33 @@ var
       return ENTITY_MAP[s];
     });
   };
+
+
+// DataTables must retain original values for sorting and calculations.
+function display_text(value, type) {
+  return type === 'display' ? escape_html(value) : value;
+}
+
+function correlation_tooltips(table) {
+  table.rows({page: 'current'}).every(function() {
+    var row = this.data();
+    $(this.node()).find('.correlation-test').text(row[4]).attr('title', row[5]);
+  });
+}
+
+// Plotly supports HTML in labels. Escape presentation copies at its boundary.
+function plot_text(target, data, layout, options) {
+  function literal(value) {
+    if (typeof value === 'string') {
+      return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    if (Array.isArray(value)) { return value.map(literal); }
+    if (value && typeof value === 'object') {
+      var copy = {};
+      Object.keys(value).forEach(function(key) { copy[key] = literal(value[key]); });
+      return copy;
+    }
+    return value;
+  }
+  return Plotly.newPlot(target, literal(data), literal(layout), options);
+}

@@ -9,6 +9,7 @@ Handles OAuth2 authentication, file storage, and routes for visualization and ML
 import datetime
 import os
 import re
+from pathlib import Path
 import sqlite3
 import requests
 import secrets
@@ -20,7 +21,10 @@ from pandas.core.dtypes.common import infer_dtype_from_object
 
 import flask
 import flask_login
+from flask_wtf.csrf import CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 
+import email_auth
 import ml
 import proxy
 import util
@@ -33,17 +37,77 @@ DEFAULT_USER = 'dovex@supernifty.org'
 
 MISSINGNESS = False
 
+
 def load_app_config(app, default_config='config.py', local_config='config.local.py'):
     """
     Load committed defaults first, then apply optional local overrides.
     """
     app.config.from_pyfile(default_config)
     app.config.from_pyfile(local_config, silent=True)
+    secure_config(app)
+
+
+def secure_config(app):
+    """Validate deployment settings and establish safe session defaults."""
+    mode = app.config.setdefault('AUTH', 'none')
+    if not isinstance(mode, str) or not mode:
+        raise ValueError('AUTH must be none or an explicit authentication mode')
+    hops = app.config.setdefault('TRUSTED_PROXY_HOPS', 0)
+    if type(hops) is not int or not 0 <= hops <= 5:
+        raise ValueError('TRUSTED_PROXY_HOPS must be an integer from 0 to 5')
+    authenticated = mode != 'none'
+    key = app.config.get('SECRET_KEY')
+    if key == 'ducks in space':
+        raise ValueError('Replace the published SECRET_KEY and rotate existing sessions')
+    if authenticated:
+        if not isinstance(key, str) or len(key) < 32:
+            raise ValueError('Authenticated mode requires a SECRET_KEY of at least 32 characters')
+        if app.config.get('DEBUG') or flask.helpers.get_debug_flag():
+            raise ValueError('Debugging is forbidden in authenticated mode')
+        if mode == 'email':
+            email_auth.validate_config(app.config)
+        else:
+            validate_oauth(app.config)
+    elif not key:
+        app.config['SECRET_KEY'] = secrets.token_hex(32)
+    app.config['SESSION_COOKIE_HTTPONLY'] = True
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['SESSION_COOKIE_SECURE'] = app.config.get('SESSION_COOKIE_SECURE', False) or authenticated
+
+
+def validate_oauth(config):
+    """Require complete provider configuration for existing OAuth installations."""
+    providers = config.get('OAUTH2_PROVIDERS')
+    if not isinstance(providers, dict) or not providers:
+        raise ValueError('Authenticated mode requires OAuth providers')
+    if not all(valid_provider(provider) for provider in providers.values()):
+        raise ValueError('Invalid OAuth provider configuration')
+
+
+def valid_provider(provider):
+    """Require complete HTTPS provider configuration before enabling login."""
+    try:
+        fields = ('client_id', 'client_secret', 'authorize_url', 'token_url')
+        return all((
+            all(isinstance(provider[k], str) and provider[k].strip() for k in fields),
+            provider['authorize_url'].startswith('https://'),
+            provider['token_url'].startswith('https://'),
+            isinstance(provider['scopes'], list),
+            bool(provider['scopes']),
+            all(isinstance(scope, str) and bool(scope.strip()) for scope in provider['scopes']),
+            provider['userinfo']['url'].startswith('https://'),
+            callable(provider['userinfo']['email']),
+        ))
+    except (KeyError, TypeError, AttributeError):
+        return False
 
 
 app = flask.Flask(__name__, template_folder='templates')
 load_app_config(app)
-app.wsgi_app = proxy.ReverseProxied(app.wsgi_app)
+app.wsgi_app = ProxyFix(proxy.ReverseProxied(app.wsgi_app),
+                        x_for=app.config['TRUSTED_PROXY_HOPS'], x_proto=app.config['TRUSTED_PROXY_HOPS'])
+
+csrf = CSRFProtect(app)
 
 login = flask_login.LoginManager(app)
 login.login_view = NOAUTH
@@ -137,6 +201,9 @@ def load_user(user_id):
       return User(existing[0])
 
 
+email_auth.init_app(app, create_database, find_or_create_user)
+
+
 @app.route('/', methods=['GET', 'POST'])
 def main():
     """
@@ -178,21 +245,36 @@ def uploads():
     items.append({'filename': item[0], 'title': item[1], 'created': item[2], 'size': item[3]})
   return flask.render_template('uploads.html', items=items)
 
-@app.route('/delete/<filename>', methods=['GET'])
+
+@app.route('/delete/<filename>', methods=['POST'])
 @flask_login.login_required
 def delete(filename):
-  """
-  Delete user's uploaded dataset file and metadata.
-  """
-  target_fn = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-  if os.path.exists(target_fn):
-    os.remove(target_fn)
-    db = os.path.join(app.config['UPLOAD_FOLDER'], app.config['META'])
-    con = sqlite3.connect(db)
-    cursor = con.cursor()
-    cursor.execute('delete from dataset where filename = ? and email = ?', (filename, flask_login.current_user._email))
-    con.commit()
-  return flask.redirect(flask.url_for('uploads'))
+    """Authorize and serialize deletion before touching dataset storage."""
+    con = create_database()
+    try:
+        con.execute('BEGIN IMMEDIATE')
+        owned = con.execute('select 1 from dataset where filename = ? and email = ?',
+                            (filename, flask_login.current_user.get_id())).fetchone()
+        if owned is None:
+            flask.abort(404)
+        try:
+            target = storage_path(filename, deleting=True)
+        except FileNotFoundError:
+            flask.abort(404)
+        try:
+            target.unlink()
+        except FileNotFoundError:
+            pass  # An owned, missing file permits stale metadata cleanup.
+        con.execute('delete from dataset where filename = ? and email = ?',
+                    (filename, flask_login.current_user.get_id()))
+        con.commit()
+    except (OSError, sqlite3.Error):
+        app.logger.exception('Dataset deletion failed')
+        flask.abort(500)
+    finally:
+        con.rollback()
+        con.close()
+    return flask.redirect(flask.url_for('uploads'), code=303)
 
 
 def write(data, filename, title=''):
@@ -210,19 +292,26 @@ def write(data, filename, title=''):
     con.commit()
 
 
-def read(filename):
-    """
-    Open file from upload folder. Validates filename for security.
-    """
-    if filename == 'meta.sqlite':
-      raise FileNotFoundError
+def storage_path(filename, deleting=False):
+    """Resolve a flat, regular dataset path while protecting database storage."""
+    root = Path(app.config['UPLOAD_FOLDER']).resolve()
+    database = Path(os.path.join(str(root), app.config['META'])).resolve()
+    protected = {root / 'meta.sqlite', database}
+    protected |= {Path(str(p) + suffix) for p in tuple(protected)
+                  for suffix in ('-journal', '-wal', '-shm')}
+    if not re.fullmatch(r'[\w.-]+', filename) or filename in ('.', '..'):
+        raise FileNotFoundError
+    target = root / filename
+    if any((target.is_symlink(), target.resolve().parent != root, target.resolve() in protected,
+            target.exists() and not target.is_file(),
+            deleting and filename in ('iris.data', 'forestfires.csv'))):
+        raise FileNotFoundError
+    return target
 
-    # if filename.startswith('url='):
-    #   return urllib.urlopen(filename[4:])
-    # else:
-    if re.match(r'^[\w.-]+$', filename) is None:
-      raise FileNotFoundError
-    return open(os.path.join(app.config['UPLOAD_FOLDER'], filename))
+
+def read(filename):
+    """Open a validated dataset, never a database or symbolic link."""
+    return storage_path(filename).open()
 
 
 def get_dataset_title(filename):
@@ -338,6 +427,8 @@ def explore(filename):
     Render interactive visualization page for dataset.
     """
     try:
+        with read(filename):
+            pass
         return flask.render_template(
             'explore.html',
             filename=filename,
@@ -348,6 +439,7 @@ def explore(filename):
 
 
 @app.route('/process/<filename>', methods=['POST'])
+@csrf.exempt
 def process(filename):
     """
     Execute server-side ML/statistical analysis method on dataset.
@@ -371,7 +463,7 @@ def show_help():
     return flask.render_template('help.html')
 
 
-@app.route('/logout')
+@app.route('/logout', methods=['POST'])
 @flask_login.login_required
 def logout():
   """
@@ -382,13 +474,23 @@ def logout():
   return flask.redirect(flask.url_for(NOAUTH))
 
 
+def get_oauth_provider(provider):
+    """Keep old provider routes disabled when email sign-in is selected."""
+    if app.config.get('AUTH') == 'email':
+        flask.abort(404)
+    provider_data = app.config.get('OAUTH2_PROVIDERS', {}).get(provider)
+    if provider_data is None:
+        flask.abort(404)
+    return provider_data
+
+
 @app.route('/authorize/<provider>')
 def oauth2_authorize(provider):
     """
     Initiate OAuth2 authorization flow for given provider (Google/GitHub).
     If AUTH='none', auto-login as default user.
     """
-    if 'AUTH' not in app.config or app.config['AUTH'] == 'none':
+    if app.config.get('AUTH', 'none') == 'none':
       user = find_or_create_user(DEFAULT_USER)
       # log the user in
       flask_login.login_user(user)
@@ -397,9 +499,7 @@ def oauth2_authorize(provider):
     if not flask_login.current_user.is_anonymous:
         return flask.redirect(flask.url_for(NOAUTH))
 
-    provider_data = app.config['OAUTH2_PROVIDERS'].get(provider)
-    if provider_data is None:
-        flask.abort(404)
+    provider_data = get_oauth_provider(provider)
 
     # generate a random string for the state parameter
     flask.session['oauth2_state'] = secrets.token_urlsafe(16)
@@ -426,9 +526,7 @@ def oauth2_callback(provider):
     if not flask_login.current_user.is_anonymous:
         return flask.redirect(flask.url_for(NOAUTH))
 
-    provider_data = app.config['OAUTH2_PROVIDERS'].get(provider)
-    if provider_data is None:
-        flask.abort(404)
+    provider_data = get_oauth_provider(provider)
 
     # if there was an authentication error, flash the error messages and exit
     if 'error' in flask.request.args:
@@ -439,7 +537,8 @@ def oauth2_callback(provider):
 
     # make sure that the state parameter matches the one we created in the
     # authorization request
-    if flask.request.args['state'] != flask.session.get('oauth2_state'):
+    expected_state = flask.session.pop('oauth2_state', secrets.token_urlsafe(16))
+    if not secrets.compare_digest(flask.request.args.get('state', ''), expected_state):
         flask.abort(401)
 
     # make sure that the authorization code is present

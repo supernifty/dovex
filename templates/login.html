@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>dovex - Dataset Summarizer and Interactive Exploration</title>
+
+    <!-- Bootstrap -->
+    <link href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css" rel="stylesheet">
+
+    <!--[if lt IE 9]>
+      <script src="https://oss.maxcdn.com/html5shiv/3.7.3/html5shiv.min.js"></script>
+      <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
+    <![endif]-->
+
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icon.svg') }}">
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='main.css', v='170925') }}">
+
+  </head>
+  <body>
+
+    <nav class="navbar navbar-inverse navbar-fixed-top">
+      <div class="container">
+        <div class="navbar-header">
+          <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-target="#navbar" aria-expanded="false" aria-controls="navbar">
+            <span class="sr-only">Toggle navigation</span>
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+            <span class="icon-bar"></span>
+          </button>
+          <a class="navbar-brand dovex-brand" href="{{ url_for('main') }}"><img class="navbar-brand-icon" src="{{ url_for('static', filename='icon.svg') }}" alt="">Dovex</a>
+        </div>
+        <div class="collapse navbar-collapse">
+          <ul class="nav navbar-nav navbar-left">
+            <li class="active"><a href="#">New Upload <span class="sr-only">(current)</span></a></li>
+            <li><a href="{{ url_for('uploads') }}">Datasets</a></li>
+            <li><a href="{{ url_for('show_help') }}">Help</a></li>
+          </ul>
+          <ul class="nav navbar-nav navbar-right">
+            <li>{% if current_user.is_authenticated %}<form method="post" action="{{ url_for('logout') }}" class="navbar-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-link">Logout {{ current_user._email }}</button>
+            </form>{% endif %}</li>
+          </ul>
+        </div>
+      </div>
+    </nav>
+
+<div class="container">
+  <div class="row">
+    <div class="col-md-6 col-md-offset-3">
+      <div class="panel panel-default login-panel">
+        <div class="panel-body">
+          <h2>{{ 'Enter your code' if verifying else 'Sign in to Dovex' }}</h2>
+          {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+          {% if verifying %}
+          <p>Check your email for a six-digit code. It expires in 10 minutes.</p>
+          <form method="post" action="{{ url_for('email_auth.verify_code') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group">
+              <label for="code">Sign-in code</label>
+              <input class="form-control" id="code" name="code" type="text" inputmode="numeric"
+                     autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+            </div>
+            <button class="btn btn-primary" type="submit">Sign in</button>
+          </form>
+          <p style="margin-top: 16px;"><a href="{{ url_for('email_auth.request_code') }}">Request a new code or use another email</a></p>
+          {% else %}
+          <p>We’ll email you a sign-in code. No password or registration needed.</p>
+          <form method="post" action="{{ url_for('email_auth.request_code') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group">
+              <label for="email">Email address</label>
+              <input class="form-control" id="email" name="email" type="email" autocomplete="email"
+                     maxlength="254" required autofocus>
+            </div>
+            <button class="btn btn-primary" type="submit">Email me a code</button>
+          </form>
+          <p class="text-muted" style="margin-top: 16px;">Use the same email each time to find your uploaded datasets.</p>
+          {% endif %}
+          <p><a href="{{ url_for('main') }}">Back to Dovex</a></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="site-footer-content text-muted">
+          <p class="site-footer-left">A <a href="https://supernifty.org">supernifty</a> project</p>
+          <p class="site-footer-right">dovex is <a href="https://github.com/supernifty/dovex">open-source</a></p>
+        </div>
+      </div>
+    </footer>
+
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
+    <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js"></script>
+    <script src="{{ url_for('static', filename='main.js', v='261213') }}"></script>
+   </body>
+</html>

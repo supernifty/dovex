@@ -3,3 +3,20 @@
 .venv/
 .uv-cache/
 config.local.py
+
+# Private mail/service configuration
+.env
+.env.*
+!.env.email.example
+
+# Runtime datasets, local reports and generated state
+uploads/*
+!uploads/iris.data
+!uploads/forestfires.csv
+/docs/security-review-*.md
+tmp/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.DS_Store

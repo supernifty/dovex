@@ -9,6 +9,7 @@ dependencies = [
     "flask",
     "flask-httpauth",
     "flask-login",
+    "flask-wtf>=1.3.0",
     "numpy",
     "pandas",
     "requests",
