@@ -530,42 +530,31 @@ var
         log_axes_list += graph_dropdown('rel', col, 'y');
       }
       else if (g['data']['meta']['datatype'][col] != 'categorical' && g['data']['meta']['datatype'][feature] != 'categorical') { // num vs num -> scatter
-        x = [];
-        y = [];
-        z = [];
-        c = [];
-        seen = [];
-        for (row in g['data']['data']) {
-          x.push(g['data']['data'][row][col])
-          y.push(g['data']['data'][row][feature])
-          // selected column as label
-          if (label != '') {
-            z.push(g['data']['data'][row][label]);
-            if (g['data']['meta']['datatype'][label] != 'categorical') {
-              c.push(g['colours'][0]); // TODO range not yet implemented
+        var categorical_label = label !== '' && g['data']['meta']['datatype'][label] === 'categorical',
+          scatter_traces = new Map();
+        for (var point_row of g['data']['data']) {
+          var point_label = label !== '' ? point_row[label] : '',
+            trace_key = categorical_label ? point_label : '';
+          if (!scatter_traces.has(trace_key)) {
+            var trace = {
+              x: [], y: [], text: [],
+              mode: 'markers',
+              type: 'scatter',
+              opacity: 0.8,
+              marker: { color: g['colours'][scatter_traces.size % g['colours'].length], size: MARKER_SIZE }
+            };
+            if (categorical_label) {
+              trace.name = point_label === '' ? '(missing)' : String(point_label);
             }
-            else {
-              if (seen.indexOf(z[z.length - 1]) == -1) {
-                seen.push(z[z.length - 1]);
-              }
-              c.push(g['colours'][seen.indexOf(z[z.length - 1]) % g['colours'].length]);
-            }
+            scatter_traces.set(trace_key, trace);
           }
-          else {
-            z.push('');
-            c.push(g['colours'][0]);
-          }
+          var point_trace = scatter_traces.get(trace_key);
+          point_trace.x.push(point_row[col]);
+          point_trace.y.push(point_row[feature]);
+          point_trace.text.push(point_label);
         }
-        converted = [{
-          x: x,
-          y: y,
-          text: z,
-          mode: 'markers',
-          type: 'scatter',
-          opacity: 0.8,
-          marker: { 'color': c, 'size': MARKER_SIZE }
-        }];
-        layout = { title: g['data']['meta']['header'][col], xaxis: { title: g['data']['meta']['header'][col], type: graph_axis('rel', col, 'x') }, yaxis: { title: g['data']['meta']['header'][feature], type: graph_axis('rel', col, 'y') }, margin: { r: 0, pad: 0 }, barmode: 'stack', hovermode: 'closest' }; // , height: 800, width: 1200 };
+        converted = Array.from(scatter_traces.values());
+        layout = { title: g['data']['meta']['header'][col], xaxis: { title: g['data']['meta']['header'][col], type: graph_axis('rel', col, 'x') }, yaxis: { title: g['data']['meta']['header'][feature], type: graph_axis('rel', col, 'y') }, margin: { r: 0, pad: 0 }, barmode: 'stack', hovermode: 'closest', showlegend: categorical_label }; // , height: 800, width: 1200 };
         // log_axes_list += "<li><a id='rel_" + col + "_x' href='#'>" + g['data']['meta']['header'][col] + ": x-axis</a></li>"; // plot.ly bug
         log_axes_list += graph_dropdown('rel', col, 'y'); 
       }

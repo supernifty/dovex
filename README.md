@@ -26,6 +26,7 @@ Configuration defaults live in `config.py`. For machine-local overrides, create 
 Useful development commands:
 ```
 uv run pytest
+node --test tests/relationship_scatter.test.js  # Node.js 20+
 uv run flake8 . --exclude=.venv,.uv-cache,__pycache__ --count --select=E9,F63,F7,F82 --show-source --statistics
 uv run flake8 . --exclude=.venv,.uv-cache,__pycache__ --count --exit-zero --max-complexity=10 --max-line-length=127 --ignore=E111,E114 --statistics
 ```
