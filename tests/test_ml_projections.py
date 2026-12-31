@@ -4,6 +4,8 @@ Tests for ml.py dimensionality reduction and projection functions
 '''
 
 import io
+import json
+import pytest
 import ml
 
 
@@ -102,6 +104,35 @@ class TestPCA:
         assert 'projection' in result
         assert len(result['projection']) == 5  # 5 data points
         assert len(result['projection'][0]) == 2  # 2 components
+
+    def test_pca_reports_fraction_of_total_variance(self):
+        """The two displayed components need not explain all the variance."""
+        data = io.StringIO("A,B,C\n3,0,0\n-3,0,0\n0,2,0\n0,-2,0\n0,0,1\n0,0,-1")
+        config = {
+            'y_exclude': '[]',
+            'x_exclude': '10',
+            'y_predict': '',
+            'datatype': '["numeric","numeric","numeric"]',
+            'distinct': '{}'
+        }
+        result = ml.pca(data, config)
+
+        assert result['explained_variance_ratio'] == pytest.approx([9 / 14, 4 / 14])
+
+    def test_pca_constant_data_has_no_variance_percentages(self):
+        data = io.StringIO("A,B\n1,2\n1,2\n1,2")
+        config = {
+            'y_exclude': '[]',
+            'x_exclude': '10',
+            'y_predict': '',
+            'datatype': '["numeric","numeric"]',
+            'distinct': '{}'
+        }
+        result = ml.pca(data, config)
+
+        assert 'projection' in result
+        assert 'explained_variance_ratio' not in result
+        json.dumps(result, allow_nan=False)
 
     def test_pca_no_max_rows_limit(self):
         """Test that PCA has no max_rows limit"""

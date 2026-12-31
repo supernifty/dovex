@@ -338,7 +338,11 @@ def pca(data_fh, config):
     Apply PCA to reduce data to 2 dimensions.
     """
     projector = sklearn.decomposition.PCA(n_components=2)
-    return project(data_fh, config, projector, has_features=True)
+    result = project(data_fh, config, projector, has_features=True)
+    # With constant inputs the total variance is zero and the ratios are undefined.
+    if 'error' not in result and np.isfinite(projector.explained_variance_ratio_).all():
+        result['explained_variance_ratio'] = projector.explained_variance_ratio_.tolist()
+    return result
 
 
 def mds(data_fh, config):

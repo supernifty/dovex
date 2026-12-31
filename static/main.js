@@ -964,6 +964,7 @@ var
         max_missing = parseInt($('#max_missing_projection').val()),
         width = Math.round($('.container').width()),
         point = 0,
+        variance = result['explained_variance_ratio'],
         notes = '',
         highlight_value;
 
@@ -1010,6 +1011,10 @@ var
       converted.push(traces[trace]);
     }
     layout = { title: 'Projection', hovermode: 'closest', width: width, height: width * 2/3 };
+    if (variance) {
+      layout.xaxis = { title: 'PC1 (' + (100 * variance[0]).toFixed(1) + '% of variance)' };
+      layout.yaxis = { title: 'PC2 (' + (100 * variance[1]).toFixed(1) + '% of variance)' };
+    }
     plot_text("reduction", converted, layout);
     if ('features' in result) {
       projection_feature(result['features'], "projection_features", 1 );
